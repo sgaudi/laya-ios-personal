@@ -433,7 +433,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
     shelves.forEachIndexed { index, shelf ->
         item(key = shelf.title + index) {
             val openItem: (ShelfItem) -> Unit = { item -> onItemClick(item, shelf.title) }
-            if (HomeSection.idFor(shelf) == HomeSection.RECENTS.id || shelf.title.equals(RECENTS_TITLE, ignoreCase = true)) {
+            if (HomeSection.idFor(shelf) == HomeSection.RECENTS.id) {
                 RecentShelf(
                     shelf = shelf,
                     onItemClick = openItem,

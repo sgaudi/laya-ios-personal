@@ -291,7 +291,7 @@ fun DetailScreen(
     onSongSwipe: (Song) -> Unit,
     onShuffle: (List<Song>) -> Unit,
     /** The Play button: the list in order, shuffle off — not a tap on its first song, which keeps shuffle (#97). */
-    onPlay: (List<Song>) -> Unit,
+    onPlay: (List<Song>) -> Unit = { onSongClick(it, 0) },
     onSectionItemClick: (ShelfItem) -> Unit,
     onArtistClick: (String, String) -> Unit,
     onAddSuggested: (Song) -> Unit,

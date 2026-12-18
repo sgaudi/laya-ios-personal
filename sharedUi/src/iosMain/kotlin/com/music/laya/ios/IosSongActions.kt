@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.OutlinedTextField
@@ -26,10 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -76,11 +70,7 @@ import com.music.laya.sharedui.resources.rename
 import com.music.laya.sharedui.resources.save
 import com.music.laya.sharedui.resources.done
 import com.music.laya.sharedui.resources.minute_count
-import com.music.laya.sharedui.resources.new_playlist
 import com.music.laya.sharedui.resources.no_playlists
-import com.music.laya.sharedui.resources.playlist_name
-import com.music.laya.sharedui.resources.rename
-import com.music.laya.sharedui.resources.save
 import com.music.laya.sharedui.resources.sleep_timer
 import com.music.laya.sharedui.resources.song_info
 import com.music.laya.sharedui.resources.song_info_album
@@ -280,23 +270,6 @@ internal fun IosPlaylistPicker(
         },
         confirmButton = {},
         dismissButton = { TextButton(onDismiss) { Text(iosText("취소", "Cancel")) } },
-    )
-}
-
-/** Rename for one of the account's own playlists; [onSave] gets the trimmed name, only when it changed. */
-@Composable
-internal fun IosRenamePlaylistDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
-    var name by remember { mutableStateOf(current) }
-    val trimmed = name.trim()
-    val canSave = trimmed.isNotEmpty() && trimmed != current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.rename)) },
-        text = { PillTextField(value = name, onValueChange = { name = it }, placeholder = stringResource(Res.string.playlist_name)) },
-        confirmButton = {
-            TextButton(onClick = { onDismiss(); onSave(trimmed) }, enabled = canSave) { Text(stringResource(Res.string.save)) }
-        },
-        dismissButton = { TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) } },
     )
 }
 
