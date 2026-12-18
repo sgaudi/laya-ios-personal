@@ -41,8 +41,8 @@ jobs:
           distribution: 'temurin'
           cache: gradle
 
-      - name: Cache Kotlin/Native toolchain
-        uses: actions/cache@v4
+      - name: Restore Kotlin/Native toolchain
+        uses: actions/cache/restore@v4
         with:
           path: ~/.konan
           key: konan-${{ runner.os }}-${{ hashFiles('build.gradle.kts', 'gradle/libs.versions.toml') }}
@@ -67,10 +67,20 @@ jobs:
           cd iosApp && xcodegen generate
 
       - name: Link the Kotlin framework
+        id: link
+        continue-on-error: false
         run: |
           ./gradlew :sharedUi:linkReleaseFrameworkIosArm64 --stacktrace \
             -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true"
           ./gradlew --stop
+
+      # Saved even when the Kotlin compile fails, so the next try skips the toolchain download.
+      - name: Save Kotlin/Native toolchain
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('build.gradle.kts', 'gradle/libs.versions.toml') }}
 
       - name: Build app (unsigned)
         run: |

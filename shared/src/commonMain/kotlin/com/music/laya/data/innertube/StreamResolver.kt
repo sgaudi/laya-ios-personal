@@ -289,7 +289,7 @@ object StreamResolver {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                TrackLog.w(TAG, "InnerTubeX failed for $videoId: ${e::class.simpleName}: ${e.message}${whyRefused(e)}")
+                TrackLog.w(TAG, "InnerTubeX failed for $videoId: ${e::class.simpleName}: ${e.message}")
                 return null
             } ?: return null
             val verdict = timed("$videoId InnerTubeX ${found.profileId} probe") { probe(found.url) }
@@ -1087,8 +1087,4 @@ internal class ExtractionGate(private val foregroundByDefault: Boolean = false) 
             next?.ready?.complete(Unit)
         }
     }
-
-    /** Extra detail for the log when InnerTubeX refused; the exception message already carries the reason. */
-    @Suppress("UNUSED_PARAMETER")
-    private fun whyRefused(e: Exception): String = ""
 }
