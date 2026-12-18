@@ -1,0 +1,113 @@
+name: iOS personal build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    name: iOS · unsigned IPA
+    runs-on: macos-26
+    timeout-minutes: 150
+    env:
+      # Only the KMP modules are configured when there is no Android SDK.
+      ANDROID_HOME: /nonexistent
+      ANDROID_SDK_ROOT: /nonexistent
+      SIGNATURE_API_URL: ${{ secrets.SIGNATURE_API_URL }}
+      LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+      LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: version
+        run: |
+          v=$(grep -m1 'MARKETING_VERSION' iosApp/project.yml | sed -E 's/.*: *"?([^"]+)"?/\1/')
+          echo "value=${v}-ko-wg.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Cache Kotlin/Native toolchain
+        uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('build.gradle.kts', 'gradle/libs.versions.toml') }}
+
+      - run: chmod +x gradlew
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: WireGuard/go.mod
+          cache-dependency-path: WireGuard/go.sum
+
+      - name: Generate Xcode project
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          cd iosApp && xcodegen generate
+
+      - name: Link the Kotlin framework
+        run: |
+          ./gradlew :sharedUi:linkReleaseFrameworkIosArm64 --stacktrace \
+            -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true"
+          ./gradlew --stop
+
+      - name: Build app (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project iosApp/iosApp.xcodeproj \
+            -scheme iosApp \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/dd \
+            MARKETING_VERSION=${{ steps.version.outputs.value }} \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build/xcodebuild.log | grep -E "error:|warning: .*Swift|BUILD" || true
+          test -d build/dd/Build/Products/Release-iphoneos/Laya.app
+
+      - name: Ad-hoc sign
+        run: |
+          APP=build/dd/Build/Products/Release-iphoneos/Laya.app
+          find "$APP" -type d -empty -delete
+          for f in "$APP"/Frameworks/*.framework; do [ -e "$f" ] && codesign --force --sign - --timestamp=none "$f"; done
+          codesign --force --sign - --timestamp=none --generate-entitlement-der \
+            --entitlements iosApp/LayaWidgets/LayaWidgets.entitlements "$APP/PlugIns/LayaWidgets.appex"
+          codesign --force --sign - --timestamp=none --generate-entitlement-der \
+            --entitlements iosApp/iosApp/iosApp.entitlements "$APP"
+          codesign --verify --strict --verbose=2 "$APP"
+
+      - name: Package .ipa
+        run: |
+          mkdir -p dist build/ipa/Payload
+          cp -R build/dd/Build/Products/Release-iphoneos/Laya.app build/ipa/Payload/
+          cd build/ipa && zip -qry "../../dist/Laya-${{ steps.version.outputs.value }}-ios.ipa" Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-ipa
+          path: dist/*
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-logs
+          path: build/xcodebuild.log
+          if-no-files-found: ignore

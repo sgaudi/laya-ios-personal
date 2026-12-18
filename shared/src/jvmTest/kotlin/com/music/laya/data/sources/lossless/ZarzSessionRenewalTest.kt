@@ -1,0 +1,212 @@
+package com.music.laya.data.sources.lossless
+
+import com.music.laya.platform.HttpRequest
+import com.music.laya.platform.HttpResponse
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
+
+/** Exercises the actual renewal state machine without a broker account or captcha. */
+class ZarzSessionRenewalTest {
+    private suspend fun fixture(
+        expires: Instant,
+        responseCode: Int = 200,
+        body: suspend (ZarzSession, MutableList<HttpRequest>, MutableMap<String, String?>, Instant) -> Unit,
+    ) {
+        val beforeRead = LosslessStore.read
+        val beforeWrite = LosslessStore.write
+        val renewed = Clock.System.now() + 24.hours
+        val store = mutableMapOf<String, String?>(
+            "zarz_session_renewal-test" to
+                """{"install_id":"fixture","session_id":"session","session_secret":"secret","expires_at":"$expires"}""",
+        )
+        val requests = mutableListOf<HttpRequest>()
+        try {
+            LosslessStore.read = { store[it] }
+            LosslessStore.write = { key, value -> store[key] = value }
+            val session = ZarzSession("renewal-test@1", { "test" }) { request ->
+                requests += request
+                HttpResponse(responseCode, emptyMap(),
+                    """{"expires_at":"$renewed"}""".encodeToByteArray(), request.url)
+            }
+            body(session, requests, store, renewed)
+        } finally {
+            LosslessStore.read = beforeRead
+            LosslessStore.write = beforeWrite
+        }
+    }
+
+    @Test fun openingAppExtendsAValidSessionBeforeItsLastHour() = runBlocking {
+        fixture(Clock.System.now() + 6.hours) { session, requests, store, renewed ->
+            session.renewEarly()
+            val request = requests.single()
+            assertEquals("POST", request.method)
+            assertEquals("${ZarzSession.BASE}/session/refresh", request.url)
+            assertEquals("session", request.headers["X-Zarz-Session"])
+            assertTrue(request.headers["X-Zarz-Signature"].orEmpty().isNotBlank())
+            assertEquals("""{"install_id":"fixture"}""", request.body?.decodeToString())
+            assertEquals(renewed.toEpochMilliseconds(), session.expiresAtMs.value)
+            assertTrue(store.getValue("zarz_session_renewal-test")!!.contains(renewed.toString()))
+            assertTrue(session.verified.value)
+        }
+    }
+
+    @Test fun idleExpiryCheckRenewsDuringTheLastHourAndAvoidsRepeatingIt() = runBlocking {
+        fixture(Clock.System.now() + 30.minutes) { session, requests, _, renewed ->
+            session.renewOrCheck()
+            session.renewOrCheck()
+            assertEquals(1, requests.size)
+            assertEquals(renewed.toEpochMilliseconds(), session.expiresAtMs.value)
+            assertFalse(session.expired.value)
+        }
+    }
+
+    @Test fun routineExpiryCheckWaitsUntilRenewalIsDue() = runBlocking {
+        val expiry = Clock.System.now() + 6.hours
+        fixture(expiry) { session, requests, _, _ ->
+            session.renewOrCheck()
+            assertTrue(requests.isEmpty())
+            assertEquals(expiry.toEpochMilliseconds(), session.expiresAtMs.value)
+            assertTrue(session.verified.value)
+        }
+    }
+
+    @Test fun failedRefreshPreservesTheStillUsableSession() = runBlocking {
+        val expiry = Clock.System.now() + 30.minutes
+        fixture(expiry, responseCode = 503) { session, requests, _, _ ->
+            session.renewOrCheck()
+            assertEquals(1, requests.size)
+            assertEquals(expiry.toEpochMilliseconds(), session.expiresAtMs.value)
+            assertTrue(session.verified.value)
+            assertFalse(session.expired.value)
+        }
+    }
+
+    @Test fun forgetDuringInFlightRefreshDoesNotResurrectSession() = runBlocking {
+        val beforeRead = LosslessStore.read
+        val beforeWrite = LosslessStore.write
+        val expires = Clock.System.now() + 30.minutes
+        val renewed = Clock.System.now() + 24.hours
+        val store = mutableMapOf<String, String?>(
+            "zarz_session_forget-race" to
+                """{"install_id":"fixture","session_id":"session","session_secret":"secret","expires_at":"$expires"}""",
+        )
+        try {
+            LosslessStore.read = { store[it] }
+            LosslessStore.write = { key, value -> store[key] = value }
+            lateinit var session: ZarzSession
+            session = ZarzSession("forget-race@1", { "test" }) { request ->
+                session.forget()
+                HttpResponse(
+                    200,
+                    emptyMap(),
+                    """{"expires_at":"$renewed"}""".encodeToByteArray(),
+                    request.url,
+                )
+            }
+            assertNull(session.renewNow())
+            assertFalse(session.verified.value)
+            assertNull(session.expiresAtMs.value)
+            assertFalse(session.expired.value)
+        } finally {
+            LosslessStore.read = beforeRead
+            LosslessStore.write = beforeWrite
+        }
+    }
+
+    @Test fun cancellationDuringRefreshPropagates() = runBlocking {
+        val beforeRead = LosslessStore.read
+        val beforeWrite = LosslessStore.write
+        val expires = Clock.System.now() + 30.minutes
+        val store = mutableMapOf<String, String?>(
+            "zarz_session_cancel-test" to
+                """{"install_id":"fixture","session_id":"session","session_secret":"secret","expires_at":"$expires"}""",
+        )
+        try {
+            LosslessStore.read = { store[it] }
+            LosslessStore.write = { key, value -> store[key] = value }
+            val session = ZarzSession("cancel-test@1", { "test" }) {
+                throw CancellationException("caller cancelled")
+            }
+            assertFailsWith<CancellationException> { session.renewOrCheck() }
+            assertTrue(session.verified.value)
+        } finally {
+            LosslessStore.read = beforeRead
+            LosslessStore.write = beforeWrite
+        }
+    }
+
+    @Test fun callerCancellationDuringSlowRefreshReturnsPromptlyWhilePersistingRotation() = runBlocking {
+        val beforeRead = LosslessStore.read
+        val beforeWrite = LosslessStore.write
+        val expires = Clock.System.now() + 30.minutes
+        val renewed = Clock.System.now() + 24.hours
+        val store = mutableMapOf<String, String?>(
+            "zarz_session_rotate-cancel-test" to
+                """{"install_id":"fixture","session_id":"old-id","session_secret":"old-secret","expires_at":"$expires"}""",
+        )
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val saved = CompletableDeferred<Unit>()
+        val seenSessions = mutableListOf<String>()
+        try {
+            LosslessStore.read = { store[it] }
+            LosslessStore.write = { key, value ->
+                store[key] = value
+                if (value != null && value.contains("rotated-id")) saved.complete(Unit)
+            }
+            val session = ZarzSession("rotate-cancel-test@1", { "test" }) { request ->
+                seenSessions += request.headers["X-Zarz-Session"].orEmpty()
+                if (request.url.endsWith("/session/refresh")) {
+                    started.complete(Unit)
+                    release.await()
+                    HttpResponse(
+                        200,
+                        emptyMap(),
+                        """{"session_id":"rotated-id","session_secret":"rotated-secret","expires_at":"$renewed"}"""
+                            .encodeToByteArray(),
+                        request.url,
+                    )
+                } else {
+                    HttpResponse(200, emptyMap(), "{}".encodeToByteArray(), request.url)
+                }
+            }
+
+            val caller = launch { session.get("/qbz/track/search") }
+            started.await()
+            // Cancelling the caller must return right away even while the broker refresh is still blocked.
+            withTimeout(1_000L) { caller.cancelAndJoin() }
+            assertTrue(caller.isCancelled)
+            assertFalse(saved.isCompleted, "refresh should still be blocked in flight")
+
+            release.complete(Unit)
+            withTimeout(2_000L) {
+                saved.await()
+                session.expiresAtMs.first { it == renewed.toEpochMilliseconds() }
+            }
+            assertEquals(renewed.toEpochMilliseconds(), session.expiresAtMs.value)
+            assertTrue(store.getValue("zarz_session_rotate-cancel-test")!!.contains("rotated-id"))
+            assertTrue(store.getValue("zarz_session_rotate-cancel-test")!!.contains("rotated-secret"))
+
+            session.get("/qbz/track/search")
+            assertEquals(listOf("old-id", "rotated-id"), seenSessions)
+        } finally {
+            LosslessStore.read = beforeRead
+            LosslessStore.write = beforeWrite
+        }
+    }
+}

@@ -1,0 +1,912 @@
+package com.music.laya.ios
+
+import androidx.compose.runtime.LaunchedEffect
+import com.music.laya.data.spotify.rowId
+import com.music.laya.data.aifilter.AiSongs
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
+import com.music.laya.sharedui.resources.listening_history
+import com.music.laya.sharedui.resources.settings
+import com.music.laya.ui.components.thumbnailBorder
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.Downloading
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.ThumbDown
+import androidx.compose.material.icons.rounded.ThumbDownOffAlt
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.music.laya.data.YtMusicRepository
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
+import com.music.laya.data.model.Account
+import com.music.laya.data.model.SPOTIFY_PENDING_PREFIX
+import com.music.laya.data.spotify.SPOTIFY_PAGE_PREFIX
+import com.music.laya.data.spotify.SpotifyLibrary
+import com.music.laya.data.spotify.SpotifyProfile
+import com.music.laya.data.spotify.asPendingSong
+import com.music.laya.data.spotify.matchSpotifyRows
+import com.music.laya.sharedui.resources.spotify_like_sync
+import com.music.laya.sharedui.resources.spotify_like_sync_summary
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.getString
+import com.music.laya.sharedui.resources.no_internet_connection
+import com.music.laya.sharedui.resources.network_blocked_by_google
+import com.music.laya.sharedui.resources.request_failed_status
+import com.music.laya.sharedui.resources.something_went_wrong
+import io.ktor.client.engine.darwin.DarwinHttpRequestException
+import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.client.plugins.ResponseException
+import com.music.laya.sharedui.resources.Res
+import com.music.laya.sharedui.resources.playback_info
+import com.music.laya.data.settings.AppSettings
+import com.music.laya.sharedui.resources.connected
+import com.music.laya.sharedui.resources.sign_out
+import com.music.laya.sharedui.resources.account_profiles_help
+import com.music.laya.sharedui.resources.brand_account
+import com.music.laya.sharedui.resources.add_account
+import com.music.laya.sharedui.resources.accounts
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.foundation.layout.fillMaxWidth
+import com.music.laya.sharedui.resources.spotify
+import com.music.laya.sharedui.resources.prioritize_spotify_canvas
+import com.music.laya.sharedui.resources.prioritize_spotify_canvas_subtitle
+import com.music.laya.sharedui.resources.spotify_canvas_auto_hide
+import com.music.laya.sharedui.resources.spotify_canvas_auto_hide_subtitle
+import com.music.laya.sharedui.resources.spotify_connect_subtitle
+import com.music.laya.sharedui.resources.spotify_disconnect
+import com.music.laya.sharedui.resources.spotify_logo
+import com.music.laya.sharedui.resources.tap_to_connect
+import com.music.laya.ui.screens.AccountCard
+import com.music.laya.ui.screens.DestructiveRow
+import com.music.laya.ui.screens.SettingsGroup
+import com.music.laya.ui.screens.SettingsRow
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Switch
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.TextButton
+import com.music.laya.data.scrobbling.LastFM
+import com.music.laya.ui.components.PillTextField
+import com.music.laya.sharedui.resources.api_token
+import com.music.laya.sharedui.resources.cancel
+import com.music.laya.sharedui.resources.enter_token_to_enable
+import com.music.laya.sharedui.resources.lastfm_api_key
+import com.music.laya.sharedui.resources.lastfm_api_secret
+import com.music.laya.sharedui.resources.lastfm_login
+import com.music.laya.sharedui.resources.lastfm_login_description
+import com.music.laya.sharedui.resources.lastfm_now_playing_subtitle
+import com.music.laya.sharedui.resources.lastfm_own_credentials
+import com.music.laya.sharedui.resources.listenbrainz_token
+import com.music.laya.sharedui.resources.listenbrainz_token_description
+import com.music.laya.sharedui.resources.login_failed
+import com.music.laya.sharedui.resources.now_playing
+import com.music.laya.sharedui.resources.password
+import com.music.laya.sharedui.resources.save
+import com.music.laya.sharedui.resources.scrobble_primary_artist_only
+import com.music.laya.sharedui.resources.scrobble_primary_artist_only_subtitle
+import com.music.laya.sharedui.resources.scrobble_tracks
+import com.music.laya.sharedui.resources.scrobble_tracks_subtitle
+import com.music.laya.sharedui.resources.scrobbling
+import com.music.laya.sharedui.resources.scrobbling_footer
+import com.music.laya.sharedui.resources.sign_in
+import com.music.laya.sharedui.resources.signed_in_as
+import com.music.laya.sharedui.resources.tap_to_sign_in
+import com.music.laya.sharedui.resources.username
+import com.music.laya.data.model.BrowseType
+import com.music.laya.data.model.DetailPage
+import com.music.laya.data.model.HomeShelf
+import com.music.laya.data.model.MoodGenre
+import com.music.laya.data.model.Song
+import com.music.laya.data.model.UiState
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import com.music.laya.ui.utils.ScrollableSheetGuard
+import com.music.laya.ui.utils.guardSheetFromContentTouches
+import com.music.laya.ui.utils.observeOpeningUpwardGesture
+import platform.UIKit.UIActivityViewController
+import platform.UIKit.popoverPresentationController
+import platform.UIKit.UIApplication
+import com.music.laya.sharedui.resources.add_to_playlist
+import com.music.laya.sharedui.resources.remove_from_history
+import com.music.laya.sharedui.resources.add_to_queue
+import com.music.laya.sharedui.resources.copy_log
+import com.music.laya.sharedui.resources.dislike
+import com.music.laya.sharedui.resources.like
+import com.music.laya.sharedui.resources.no_tracks_here
+import com.music.laya.sharedui.resources.nothing_to_explore
+import com.music.laya.sharedui.resources.open_album
+import com.music.laya.sharedui.resources.open_artist
+import com.music.laya.sharedui.resources.play_next
+import com.music.laya.sharedui.resources.remove_from_liked
+import com.music.laya.sharedui.resources.revert_to_original
+import com.music.laya.sharedui.resources.share
+import com.music.laya.sharedui.resources.sleep_timer
+import com.music.laya.sharedui.resources.song_info
+import com.music.laya.sharedui.resources.undo_dislike
+import com.music.laya.sharedui.resources.upgrade_quality
+
+/** A pushed page: an album / artist / playlist, or a mood / genre's playlists. */
+internal sealed interface IosPage {
+    class Detail(page: DetailPage) : IosPage {
+        var page by mutableStateOf(page)
+    }
+    class Mood(val item: MoodGenre, val shelves: UiState<List<HomeShelf>>) : IosPage
+    data object Settings : IosPage
+    data class SettingsSection(val category: com.music.laya.ui.screens.SettingsCategory) : IosPage
+    data object HomeLayout : IosPage
+    data object Account : IosPage
+    data object Spotify : IosPage
+    data object YouTubePlaylists : IosPage
+    data object DeviceAudio : IosPage
+    data object Equalizer : IosPage
+    data object Sources : IosPage
+    data object LyricsSources : IosPage
+    data object ListenTogether : IosPage
+    data object Replay : IosPage
+    data object Recognize : IosPage
+    class History(val songs: UiState<List<Song>>) : IosPage
+    class ShowAll(val shelf: HomeShelf) : IosPage
+}
+
+/** YouTube browse ids are prefixed by kind (Android's MainViewModel.browseTypeOf, minus the device-local kinds). */
+private fun browseTypeOf(id: String, fallback: BrowseType) = when {
+    id.startsWith("UC") -> BrowseType.ARTIST
+    id.startsWith("MPREb") || id.startsWith("VLOLAK") || id.startsWith("OLAK") -> BrowseType.ALBUM
+    id.startsWith("VL") || id.startsWith("PL") || id.startsWith(SPOTIFY_PAGE_PREFIX) || YtMusicRepository.isRadioMix(id) -> BrowseType.PLAYLIST
+    else -> fallback
+}
+
+internal fun loadingPage(browseId: String, title: String, subtitle: String, thumb: String?, type: BrowseType) =
+    DetailPage(browseId, title, subtitle, thumb, UiState.Loading, browseTypeOf(browseId, type))
+
+/** Android's MainViewModel.friendly: a dropped connection reads "No internet connection", not NSURLError's dump. */
+internal suspend fun friendly(e: Throwable): String {
+    val chain = generateSequence(e) { it.cause }.toList()
+    if (chain.any { it is DarwinHttpRequestException || it is HttpRequestTimeoutException }) {
+        return getString(Res.string.no_internet_connection)
+    }
+    val message = e.message.orEmpty()
+    val status = chain.firstNotNullOfOrNull { (it as? ResponseException)?.response?.status?.value }
+        ?: HTTP_STATUS.find(message)?.groupValues?.get(1)?.toIntOrNull()
+    // Google's "unusual traffic" page (#23): a shared VPN or proxy address flagged as a bot, answered with 403 or
+    // 429 and a whole HTML page, which used to be shown as is. It lifts by itself, or with another server.
+    // A 403 with a JSON body is something else (a session, a region), so only the page or the wording counts.
+    val page = "<html" in message.lowercase()
+    if (status == 429 || BLOCKED.containsMatchIn(message) || (status == 403 && page)) {
+        return getString(Res.string.network_blocked_by_google)
+    }
+    // Any other answer that is a web page, not an error message: its status, not its markup.
+    if (page) return getString(Res.string.request_failed_status, status ?: 0)
+    return message.ifBlank { getString(Res.string.something_went_wrong) }
+}
+
+private val HTTP_STATUS = Regex("""invalid: (\d{3})""")
+private val BLOCKED = Regex("automated queries|unusual traffic|/sorry/", RegexOption.IGNORE_CASE)
+
+/**
+ * Fills a [loadingPage] — the same two calls MainViewModel.openDetail makes.
+ * ponytail: first page of tracks only (openDetail follows the continuation), no device-local or Spotify pages.
+ */
+internal suspend fun loadDetail(base: DetailPage, onPlaylistOwnership: (Boolean) -> Unit = {}): DetailPage {
+    val fallback = base.thumbnailUrl
+    fun List<Song>.withArt(art: String?) = if (art == null) this else map { if (it.thumbnailUrl == null) it.copy(thumbnailUrl = art) else it }
+    return if (base.type == BrowseType.ARTIST) {
+        YtMusicRepository.artistPage(base.browseId, expandShelves = false).fold({ p ->
+            base.copy(
+                songs = if (p.songs.isEmpty()) UiState.Error(getString(Res.string.no_tracks_here)) else UiState.Success(p.songs.withArt(fallback ?: p.thumbnailUrl)),
+                sections = p.sections,
+                thumbnailUrl = p.thumbnailUrl ?: fallback,
+                title = p.name ?: base.title,
+                description = p.description,
+                subscriberCountText = p.subscriberCountText,
+                monthlyListenerCount = p.monthlyListenerCount,
+                // The header's subscribe star; null signed out, which hides it.
+                subscription = p.subscription,
+            )
+        }, { base.copy(songs = UiState.Error(friendly(it))) })
+    } else {
+        YtMusicRepository.browseSongs(base.browseId).fold({ p ->
+            p.owned?.let(onPlaylistOwnership)
+            val header = p.header
+            base.copy(
+                // An empty playlist is a page too, one Add songs can fill; elsewhere no tracks means nothing to show.
+                songs = if (p.songs.isEmpty() && base.type != BrowseType.PLAYLIST) UiState.Error(getString(Res.string.no_tracks_here)) else UiState.Success(p.songs.withArt(fallback ?: header?.thumbnailUrl)),
+                suggestedSongs = p.suggested.withArt(fallback ?: header?.thumbnailUrl),
+                albumVersions = p.albumVersions,
+                continuation = p.continuation,
+                description = p.description,
+                title = if (base.title.isBlank()) header?.title ?: base.title else base.title,
+                subtitle = if (header != null && header.subtitle.isNotBlank() &&
+                    (base.type == BrowseType.ALBUM || base.subtitle.isBlank())) header.subtitle else base.subtitle,
+                thumbnailUrl = fallback ?: header?.thumbnailUrl,
+                // The release's save button, as Android: only with tracks, null signed out.
+                library = if (p.songs.isEmpty()) null else p.library,
+            )
+        }, { base.copy(songs = UiState.Error(friendly(it))) })
+    }
+}
+
+/**
+ * A Spotify playlist as an ordinary playlist page (Android's MainViewModel.openSpotifyPage): rows go up as read, each
+ * pending its YouTube Music match, then are swapped in place. [update] applies a change to the page and returns false
+ * once the page is no longer open.
+ */
+internal suspend fun loadSpotifyPage(browseId: String, update: ((DetailPage) -> DetailPage) -> Boolean) = coroutineScope {
+    val playlistId = browseId.removePrefix(SPOTIFY_PAGE_PREFIX)
+    fun setSongs(songs: UiState<List<Song>>) = update { it.copy(songs = songs) }
+    launch { runCatching { SpotifyLibrary.cover(playlistId) }.getOrNull()?.let { cover -> update { it.copy(thumbnailUrl = cover) } } }
+    val tracks = runCatching { SpotifyLibrary.playableTracks(playlistId) { soFar -> setSongs(UiState.Success(soFar.map { it.asPendingSong() })) } }
+        .getOrElse { setSongs(UiState.Error(friendly(it))); return@coroutineScope }
+    if (tracks.isEmpty()) {
+        // A new playlist is empty: an empty page, whose menu can still rename or delete it.
+        setSongs(UiState.Success(emptyList()))
+        return@coroutineScope
+    }
+    val order = tracks.indices.toList()
+    matchSpotifyRows(tracks, 6, order = { order }) { track, found ->
+        // By the pending row's own entry rather than position: a row removed meanwhile shifts the
+        // rest, and copies of one track share the pending id.
+        update { page ->
+            val list = (page.songs as? UiState.Success<List<Song>>)?.data
+            val pending = SPOTIFY_PENDING_PREFIX + track.id
+            val rowId = track.rowId
+            val at = list?.indexOfFirst { it.videoId == pending && (rowId == null || it.setVideoId == rowId) } ?: -1
+            if (list != null && at >= 0) page.copy(songs = UiState.Success(list.toMutableList().also { it[at] = found })) else page
+        }
+    }
+}
+
+internal suspend fun loadMood(item: MoodGenre): UiState<List<HomeShelf>> =
+    YtMusicRepository.moodGenreShelves(item.browseId, item.params).fold(
+        { if (it.isEmpty()) UiState.Error(getString(Res.string.nothing_to_explore)) else UiState.Success(it) },
+        { UiState.Error(friendly(it)) },
+    )
+
+/** Long-press menu. Like needs sign-in. The Download row carries a download's whole life, as Android's DownloadRow. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun IosSongMenu(
+    song: Song,
+    onDismiss: () -> Unit,
+    onPlayNext: () -> Unit,
+    onAddToQueue: () -> Unit,
+    onOpenAlbum: (String) -> Unit,
+    /** Null hides the row. */
+    onStartRadio: (() -> Unit)? = null,
+    onOpenArtist: (String) -> Unit,
+    /** Null hides the row (signed out). */
+    liked: Boolean? = null,
+    onToggleLike: () -> Unit = {},
+    /** Null hides the row (signed out). */
+    disliked: Boolean? = null,
+    onToggleDislike: () -> Unit = {},
+    onAddToPlaylist: (() -> Unit)? = null,
+    /** The player menu's own: its Sleep timer row and page (Android's showSleepTimer). Null hides the row. */
+    sleepPlayer: IosPlayer? = null,
+    onLyricsOffset: (() -> Unit)? = null,
+    pictureVisible: Boolean = false,
+    onTogglePicture: (() -> Unit)? = null,
+    onPlaybackInfo: (() -> Unit)? = null,
+    onCopyLog: (() -> Unit)? = null,
+    onSharePlaybackLog: (() -> Unit)? = null,
+    onShareSessionLog: (() -> Unit)? = null,
+    /** Player-only, one at a time like Android: back to YouTube's audio, or the way out of that. Null hides the row. */
+    onRevertToOriginal: (() -> Unit)? = null,
+    onUpgradeQuality: (() -> Unit)? = null,
+    /** Greys the row out while the lookup runs; the player's seekbar label says "Upgrading quality". */
+    upgradeInProgress: Boolean = false,
+    onCollectionChanged: () -> Unit = {},
+    /** Whether the playlist the track plays from is the account's own, when already known: the removal row shows at once. */
+    playlistOwned: Boolean? = null,
+    /** History page only, as Android's: take the track off the account's history. */
+    onRemoveFromHistory: (() -> Unit)? = null,
+    /** The row held to open this, which then lifts into Android's floating menu; null (⋮, player) keeps the sheet. */
+    held: com.music.laya.ui.components.HeldItem? = null,
+    /** The held popup has been let go of and is sinking back into its row. */
+    closing: Boolean = false,
+) {
+    @Composable
+    fun ActionRow(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) =
+        IosMenuRow(icon, label, enabled = enabled, onClick = onClick)
+    @Composable
+    fun Action(icon: ImageVector, label: String, onClick: () -> Unit) =
+        ActionRow(icon, label) { onDismiss(); onClick() }
+
+    var showingSongInfo by remember(song.videoId) { mutableStateOf(false) }
+    var pickingSleepTimer by remember { mutableStateOf(false) }
+    val menu = held != null
+    // The popup has no pages to swap, so there Song info opens as a dialog over it (Android's SongInfoDialog).
+    if (menu && showingSongInfo) IosSongInfoDialog(song) { showingSongInfo = false }
+    val rows: @Composable () -> Unit = {
+        LaunchedEffect(song.videoId) { AiSongs.request(listOf(song.videoId)) }
+        onRevertToOriginal?.let { Action(Icons.AutoMirrored.Rounded.Undo, iosText("원본 음원으로 되돌리기", "Revert to original"), it) }
+        onUpgradeQuality?.let {
+            ActionRow(Icons.Rounded.HighQuality, iosText("음질 업그레이드", "Upgrade quality"), enabled = !upgradeInProgress) { onDismiss(); it() }
+        }
+        liked?.let { Action(if (it) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (it) iosText("좋아요 취소", "Remove from liked") else iosText("좋아요", "Like"), onToggleLike) }
+        disliked?.let { Action(if (it) Icons.Rounded.ThumbDown else Icons.Rounded.ThumbDownOffAlt, if (it) iosText("싫어요 취소", "Undo dislike") else iosText("싫어요", "Dislike"), onToggleDislike) }
+        onAddToPlaylist?.let { Action(Icons.AutoMirrored.Rounded.PlaylistAdd, iosText("플레이리스트에 추가", "Add to playlist"), it) }
+        onRemoveFromHistory?.let { Action(Icons.Rounded.History, iosText("기록에서 삭제", "Remove from history"), it) }
+        IosRemovalActions(song, playlistOwned, onCollectionChanged, onDismiss) { icon, label, enabled, onClick ->
+            ActionRow(icon, label, enabled, onClick)
+        }
+        DownloadRow(song)
+        Action(Icons.AutoMirrored.Rounded.PlaylistPlay, iosText("다음에 재생", "Play next"), onPlayNext)
+        Action(Icons.AutoMirrored.Rounded.QueueMusic, iosText("재생 대기 목록에 추가", "Add to queue"), onAddToQueue)
+        onStartRadio?.let { Action(Icons.Rounded.Radio, iosText("라디오 시작", "Start radio"), it) }
+        song.albumId?.let { id -> Action(Icons.Rounded.Album, iosText("앨범 보기", "Open album")) { onOpenAlbum(id) } }
+        song.artistId?.let { id -> Action(Icons.Rounded.Person, iosText("아티스트 보기", "Open artist")) { onOpenArtist(id) } }
+        IosMenuRow(Icons.Rounded.Info, iosText("곡 정보", "Song info")) { showingSongInfo = true }
+        sleepPlayer?.let { p ->
+            IosMenuRow(Icons.Rounded.Bedtime, iosText("취침 타이머", "Sleep timer"), value = sleepStatus(p)) { pickingSleepTimer = true }
+        }
+        Action(Icons.Rounded.Share, iosText("공유", "Share")) {
+            val host = if (song.isRegularYouTube) "www.youtube.com" else "music.youtube.com"
+            shareText("https://$host/watch?v=${song.videoId}")
+        }
+        onTogglePicture?.let {
+            val label = if (pictureVisible) iosText("오디오로 전환", "Switch to audio")
+            else iosText("동영상으로 전환", "Switch to video")
+            Action(Icons.Rounded.Videocam, label, it)
+        }
+        onLyricsOffset?.let { Action(Icons.Rounded.Tune, iosText("가사 싱크", "Lyrics offset"), it) }
+        onPlaybackInfo?.let { Action(Icons.Rounded.Info, stringResource(Res.string.playback_info), it) }
+        onCopyLog?.let { Action(Icons.Rounded.BugReport, iosText("로그 복사", "Copy log"), it) }
+        onSharePlaybackLog?.let { Action(Icons.Rounded.BugReport, iosText("곡 재생 로그 공유", "Share playback log"), it) }
+        onShareSessionLog?.let { Action(Icons.Rounded.BugReport, iosText("전체 세션 로그 공유", "Share session log"), it) }
+    }
+
+    if (menu) {
+        // Android's HeldContextMenu: the held row lifts out; tapping it opens its album, as Apple Music's does.
+        IosHeldContextMenu(
+            item = song.takeIf { !closing },
+            held = held.takeIf { !closing },
+            onDismiss = onDismiss,
+            onPreviewClick = song.albumId?.let { id -> { _: Song -> onDismiss(); onOpenAlbum(id) } },
+        ) { IosHeldMenuColumn(rows) }
+        return
+    }
+    val scope = rememberCoroutineScope()
+    val scrollState = rememberScrollState()
+    val dismissGuard = remember { ScrollableSheetGuard() }
+    val sheetStateRef = remember { arrayOfNulls<androidx.compose.material3.SheetState>(1) }
+    var expandJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val sheetState = androidx.compose.material3.rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { target ->
+            dismissGuard.shouldConfirmValueChange(target, sheetStateRef[0]?.isVisible == true)
+        },
+    )
+    sheetStateRef[0] = sheetState
+    LaunchedEffect(sheetState.currentValue) {
+        if (sheetState.currentValue == androidx.compose.material3.SheetValue.Expanded) {
+            dismissGuard.onSheetExpanded()
+        }
+    }
+    val scheduleSuppressionClear: (Long) -> Unit = { token ->
+        scope.launch {
+            androidx.compose.runtime.withFrameNanos { }
+            androidx.compose.runtime.withFrameNanos { }
+            dismissGuard.endOpeningUpwardSuppression(token)
+        }
+    }
+    val nestedScroll = remember(dismissGuard, scrollState, sheetState) {
+        dismissGuard.nestedScrollConnection(
+            canScrollBackward = { scrollState.canScrollBackward },
+            sheetVisible = { sheetState.isVisible },
+            onScheduleSuppressionClear = scheduleSuppressionClear,
+        )
+    }
+    // Android's sheet: tinted from the row's own thumbnail, so it opens already coloured.
+    val palette = com.music.laya.ui.theme.rememberArtworkPalette(song.thumbnailUrl, artPx = com.music.laya.data.model.ROW_ART_PX)
+    // No sheet insets (IosTintedSheet pads the home indicator itself). Material3 1.10 pads by the top safe area less the
+    // sheet's offset, so a tall menu reaching the status bar grew, rose, grew again up to the top, and jumped under a drag.
+    ModalBottomSheet(
+        onDismissRequest = {
+            val (action, recoveryToken) = dismissGuard.onDismissRequest(sheetState.isVisible)
+            when (action) {
+                ScrollableSheetGuard.DismissAction.RECOVER_EXPAND -> {
+                    recoveryToken?.let(scheduleSuppressionClear)
+                    if (expandJob?.isActive != true) {
+                        expandJob = scope.launch {
+                            try {
+                                sheetState.expand()
+                            } finally {
+                                if (sheetState.isVisible) dismissGuard.onSheetExpanded()
+                            }
+                        }
+                    }
+                }
+                ScrollableSheetGuard.DismissAction.IGNORE_RECOVERY_CANCEL -> Unit
+                ScrollableSheetGuard.DismissAction.ALLOW -> onDismiss()
+            }
+        },
+        sheetState = sheetState,
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+        dragHandle = null,
+        contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0) },
+    ) {
+        // The sheet grabs a touch landing right after a scroll ends (see guardSheetFromContentTouches): the menu jumped.
+        Box(
+            Modifier.observeOpeningUpwardGesture(
+                guard = dismissGuard,
+                sheetVisible = { sheetState.isVisible },
+                onScheduleSuppressionClear = scheduleSuppressionClear,
+            )
+                .guardSheetFromContentTouches(sheetState, partialHeight = true),
+        ) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalMenuPalette provides palette) {
+                IosTintedSheet(palette, song.thumbnailUrl, scrollState, Modifier.nestedScroll(nestedScroll)) {
+                    when {
+                        pickingSleepTimer && sleepPlayer != null -> IosSleepTimerPage(sleepPlayer, palette) { pickingSleepTimer = false }
+                        showingSongInfo -> IosSongInfoPage(song, palette) { showingSongInfo = false }
+                        else -> {
+                            IosSheetTrackHeader(song, palette.onBackgroundVariant)
+                            HorizontalDivider(thickness = 0.5.dp, color = palette.divider)
+                            rows()
+                            Spacer(Modifier.height(24.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Android's DownloadRow: start, watch, cancel, retry and delete one song's download in a row that keeps the menu open. */
+@Composable
+private fun DownloadRow(song: Song) {
+    val id = song.videoId
+    val active by IosDownloads.active.collectAsState()
+    val saved by IosDownloads.savedIds.collectAsState()
+    val accent = LocalMenuPalette.current?.accent ?: MaterialTheme.colorScheme.primary
+    val error = MaterialTheme.colorScheme.error
+    @Composable
+    fun Row(icon: ImageVector, label: String, value: String?, tint: androidx.compose.ui.graphics.Color? = null, onClick: () -> Unit) =
+        IosMenuRow(icon, label, value, tint, accent = if (tint == error) error else accent, onClick = onClick)
+    when (val state = active[id]) {
+        IosDownloadState.Queued -> Row(Icons.Rounded.Downloading, iosText("대기 중", "Queued"), iosText("취소", "Cancel")) { IosDownloads.cancel(id) }
+        is IosDownloadState.Running -> Row(Icons.Rounded.Downloading, iosText("다운로드 중", "Downloading"), if (state.fraction > 0f) "${(state.fraction * 100).toInt()}%" else null, accent) { IosDownloads.cancel(id) }
+        is IosDownloadState.Failed -> Row(Icons.Rounded.ErrorOutline, state.reason, iosText("다시 시도", "Retry"), error) { IosDownloads.enqueue(song) }
+        null -> if (id in saved) Row(Icons.Rounded.DownloadDone, iosText("다운로드됨", "Saved to Downloads"), iosText("삭제", "Delete"), accent) { IosDownloads.delete(id) }
+        else Row(Icons.Rounded.Download, iosText("다운로드", "Download"), null) { IosDownloads.enqueue(song) }
+    }
+}
+
+/** The system share sheet, presented from whatever view controller is on top. */
+internal fun shareText(text: String) { presentShare(listOf(text)) }
+
+/** [shareText] for anything the system can send: strings, file URLs (pictures). */
+@OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+internal fun presentShare(items: List<Any>, onComplete: (() -> Unit)? = null): Boolean {
+    var top = UIApplication.sharedApplication.keyWindow?.rootViewController ?: return false
+    while (true) top = top.presentedViewController ?: break
+    val share = UIActivityViewController(items, null)
+    share.popoverPresentationController?.sourceView = top.view
+    share.popoverPresentationController?.sourceRect = top.view.bounds
+    if (onComplete != null) share.completionWithItemsHandler = { _, _, _, _ -> onComplete() }
+    top.presentViewController(share, true, null)
+    return true
+}
+
+/** Who is signed in, with the way out, and the Spotify connection. ponytail: no channel switcher (single account). */
+@Composable
+internal fun IosAccountPage(
+    signedIn: Boolean,
+    account: Account?,
+    onSignIn: () -> Unit,
+    onSignOut: () -> Unit,
+    spotifyProfile: SpotifyProfile?,
+    onSpotify: () -> Unit,
+    onSpotifyDisconnect: () -> Unit,
+    contentPadding: PaddingValues,
+) {
+    val spotifyConnected = AppSettings.spotifySpdcToken.collectAsState().value.isNotBlank()
+    val autoHide by AppSettings.spotifyCanvasAutoHide.collectAsState()
+    val prioritize by AppSettings.prioritizeSpotifyCanvas.collectAsState()
+    @Composable
+    fun Toggle(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) = SettingsRow(
+        title = title,
+        subtitle = subtitle,
+        trailing = { Switch(checked = checked, onCheckedChange = onChange) },
+        onClick = { onChange(!checked) },
+    )
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(contentPadding)) {
+        if (!signedIn) {
+            SettingsGroup(topSpacing = 0.dp) {
+                AccountCard(signedIn = false, account = account, onSignIn = onSignIn, grouped = true)
+            }
+        } else {
+            IosAccountsGroup(onAddAccount = onSignIn, onRemoveActive = onSignOut)
+        }
+        SettingsGroup(header = stringResource(Res.string.spotify), footer = stringResource(Res.string.spotify_connect_subtitle)) {
+            SettingsRow(
+                iconPainter = painterResource(Res.drawable.spotify_logo),
+                // The account's photo once signed in, the logo when it has none.
+                imageUrl = spotifyProfile?.imageUrl.takeIf { spotifyConnected },
+                title = stringResource(Res.string.spotify),
+                subtitle = spotifyProfile?.displayName?.takeIf { spotifyConnected }
+                    ?: stringResource(if (spotifyConnected) Res.string.connected else Res.string.tap_to_connect),
+                onClick = onSpotify,
+            )
+            if (spotifyConnected) {
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+                Toggle(stringResource(Res.string.spotify_canvas_auto_hide), stringResource(Res.string.spotify_canvas_auto_hide_subtitle), autoHide, AppSettings::setSpotifyCanvasAutoHide)
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+                Toggle(stringResource(Res.string.prioritize_spotify_canvas), stringResource(Res.string.prioritize_spotify_canvas_subtitle), prioritize, AppSettings::setPrioritizeSpotifyCanvas)
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+                val likeSync by AppSettings.spotifyLikeSync.collectAsState()
+                Toggle(stringResource(Res.string.spotify_like_sync), stringResource(Res.string.spotify_like_sync_summary), likeSync, AppSettings::setSpotifyLikeSync)
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+                DestructiveRow(label = stringResource(Res.string.spotify_disconnect), onClick = onSpotifyDisconnect)
+            }
+        }
+        if (AppSettings.scrobblingAvailable) IosScrobblingGroup()
+    }
+}
+
+/** Android's AccountAndScrobblingScreen scrobbling card: ListenBrainz and Last.fm, driven by [IosScrobbler]. */
+@Composable
+private fun IosScrobblingGroup() {
+    val lastfmEnabled by AppSettings.lastfmEnabled.collectAsState()
+    val lastfmUsername by AppSettings.lastfmUsername.collectAsState()
+    val lastfmSessionKey by AppSettings.lastfmSessionKey.collectAsState()
+    val lastfmScrobble by AppSettings.lastfmScrobbleEnabled.collectAsState()
+    val lastfmNowPlaying by AppSettings.lastfmNowPlaying.collectAsState()
+    val lastfmPrimaryOnly by AppSettings.lastfmPrimaryArtistOnly.collectAsState()
+    val lbEnabled by AppSettings.listenBrainzEnabled.collectAsState()
+    val lbToken by AppSettings.listenBrainzToken.collectAsState()
+    val lbPrimaryOnly by AppSettings.listenBrainzPrimaryArtistOnly.collectAsState()
+    var showLastfmLogin by remember { mutableStateOf(false) }
+    var showLbToken by remember { mutableStateOf(false) }
+
+    @Composable
+    fun RowDivider() = HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+
+    @Composable
+    fun Toggle(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) = SettingsRow(
+        title = title,
+        subtitle = subtitle,
+        trailing = { Switch(checked = checked, onCheckedChange = onChange) },
+        onClick = { onChange(!checked) },
+    )
+
+    SettingsGroup(header = stringResource(Res.string.scrobbling), footer = stringResource(Res.string.scrobbling_footer)) {
+        SettingsRow(
+            title = "ListenBrainz",
+            subtitle = stringResource(if (lbEnabled && lbToken.isNotBlank()) Res.string.connected else Res.string.enter_token_to_enable),
+            trailing = {
+                Switch(
+                    checked = lbEnabled,
+                    onCheckedChange = { checked ->
+                        if (checked && lbToken.isBlank()) showLbToken = true else AppSettings.setListenBrainzEnabled(checked)
+                    },
+                )
+            },
+            onClick = { showLbToken = true },
+        )
+        if (lbEnabled && lbToken.isNotBlank()) {
+            RowDivider()
+            Toggle(
+                stringResource(Res.string.scrobble_primary_artist_only),
+                stringResource(Res.string.scrobble_primary_artist_only_subtitle),
+                lbPrimaryOnly,
+                AppSettings::setListenBrainzPrimaryArtistOnly,
+            )
+        }
+        RowDivider()
+        SettingsRow(
+            title = "Last.fm",
+            subtitle = if (lastfmSessionKey.isNotBlank()) {
+                stringResource(Res.string.signed_in_as, lastfmUsername)
+            } else {
+                stringResource(Res.string.tap_to_sign_in)
+            },
+            trailing = {
+                Switch(
+                    checked = lastfmEnabled,
+                    onCheckedChange = { checked ->
+                        if (checked && lastfmSessionKey.isBlank()) showLastfmLogin = true else AppSettings.setLastfmEnabled(checked)
+                    },
+                )
+            },
+            onClick = {
+                // As Android: a tap on a signed-in row signs out, otherwise it opens the login.
+                if (lastfmSessionKey.isNotBlank()) {
+                    AppSettings.setLastfmSessionKey("")
+                    AppSettings.setLastfmUsername("")
+                    AppSettings.setLastfmEnabled(false)
+                    AppSettings.setLastfmScrobbleEnabled(false)
+                    AppSettings.setLastfmNowPlaying(false)
+                } else {
+                    showLastfmLogin = true
+                }
+            },
+        )
+        if (lastfmEnabled && lastfmSessionKey.isNotBlank()) {
+            RowDivider()
+            Toggle(
+                stringResource(Res.string.scrobble_tracks),
+                stringResource(Res.string.scrobble_tracks_subtitle),
+                lastfmScrobble,
+                AppSettings::setLastfmScrobbleEnabled,
+            )
+            RowDivider()
+            Toggle(
+                stringResource(Res.string.scrobble_primary_artist_only),
+                stringResource(Res.string.scrobble_primary_artist_only_subtitle),
+                lastfmPrimaryOnly,
+                AppSettings::setLastfmPrimaryArtistOnly,
+            )
+            RowDivider()
+            Toggle(
+                stringResource(Res.string.now_playing),
+                stringResource(Res.string.lastfm_now_playing_subtitle),
+                lastfmNowPlaying,
+                AppSettings::setLastfmNowPlaying,
+            )
+        }
+    }
+
+    if (showLbToken) ListenBrainzTokenDialog(onDismiss = { showLbToken = false })
+    if (showLastfmLogin) LastfmLoginDialog(onDismiss = { showLastfmLogin = false })
+}
+
+@Composable
+private fun ListenBrainzTokenDialog(onDismiss: () -> Unit) {
+    var token by remember { mutableStateOf(AppSettings.listenBrainzToken.value) }
+    fun save() {
+        AppSettings.setListenBrainzToken(token.trim())
+        AppSettings.setListenBrainzEnabled(token.isNotBlank())
+        onDismiss()
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.listenbrainz_token)) },
+        text = {
+            Column {
+                Text(stringResource(Res.string.listenbrainz_token_description), Modifier.padding(bottom = 12.dp))
+                PillTextField(
+                    value = token,
+                    onValueChange = { token = it },
+                    placeholder = stringResource(Res.string.api_token),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = ::save) { Text(stringResource(Res.string.save)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun LastfmLoginDialog(onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    // A release build bakes Laya's own Last.fm app credentials in; a build without them
+    // asks the listener for their own API account's key and secret as well, as on desktop.
+    val needsOwnKey = AppSettings.lastfmApiKey.value.isBlank() || AppSettings.lastfmSecret.value.isBlank()
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var apiKey by remember { mutableStateOf("") }
+    var secret by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    val failedText = stringResource(Res.string.login_failed)
+    val canSignIn = username.isNotBlank() && password.isNotBlank() &&
+        (!needsOwnKey || (apiKey.isNotBlank() && secret.isNotBlank()))
+
+    fun signIn() {
+        loading = true
+        error = null
+        scope.launch {
+            try {
+                if (needsOwnKey) {
+                    AppSettings.setLastfmApiKey(apiKey.trim())
+                    AppSettings.setLastfmSecret(secret.trim())
+                }
+                LastFM.initialize(AppSettings.lastfmApiKey.value, AppSettings.lastfmSecret.value)
+                LastFM.getMobileSession(username.trim(), password)
+                    .onSuccess { auth ->
+                        AppSettings.setLastfmSessionKey(auth.session.key)
+                        AppSettings.setLastfmUsername(auth.session.name)
+                        AppSettings.setLastfmEnabled(true)
+                        onDismiss()
+                    }
+                    .onFailure { error = it.message ?: failedText }
+            } catch (e: Exception) {
+                error = e.message ?: failedText
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { if (!loading) onDismiss() },
+        title = { Text(stringResource(Res.string.lastfm_login)) },
+        text = {
+            Column {
+                Text(
+                    error ?: stringResource(Res.string.lastfm_login_description),
+                    color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(bottom = 12.dp),
+                )
+                PillTextField(
+                    value = username,
+                    onValueChange = { username = it },
+                    placeholder = stringResource(Res.string.username),
+                    enabled = !loading,
+                )
+                Spacer(Modifier.height(8.dp))
+                PillTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    placeholder = stringResource(Res.string.password),
+                    enabled = !loading,
+                    isPassword = true,
+                )
+                if (needsOwnKey) {
+                    Text(stringResource(Res.string.lastfm_own_credentials), Modifier.padding(vertical = 8.dp))
+                    PillTextField(
+                        value = apiKey,
+                        onValueChange = { apiKey = it },
+                        placeholder = stringResource(Res.string.lastfm_api_key),
+                        enabled = !loading,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    PillTextField(
+                        value = secret,
+                        onValueChange = { secret = it },
+                        placeholder = stringResource(Res.string.lastfm_api_secret),
+                        enabled = !loading,
+                        isPassword = true,
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = ::signIn, enabled = canSignIn && !loading) { Text(stringResource(Res.string.sign_in)) } },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !loading) { Text(stringResource(Res.string.cancel)) } },
+    )
+}
+
+/**
+ * Every Google login and its Personal / Brand profiles, Android's AccountProfileSelector as a
+ * settings group: tap one to act as it, add another login, or remove the one in use.
+ */
+@Composable
+private fun IosAccountsGroup(onAddAccount: () -> Unit, onRemoveActive: () -> Unit) {
+    val accounts by IosAuth.accounts.collectAsState()
+    val activeAccountId by IosAuth.activeAccountId.collectAsState()
+    SettingsGroup(
+        header = stringResource(Res.string.accounts),
+        footer = stringResource(Res.string.account_profiles_help),
+        topSpacing = 0.dp,
+    ) {
+        accounts.forEachIndexed { index, login ->
+            if (index > 0) HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+            login.profiles.forEachIndexed { profileIndex, profile ->
+                if (profileIndex > 0) HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+                IosProfileRow(
+                    profile = profile,
+                    login = login,
+                    active = login.id == activeAccountId && profile.id == login.activeProfile?.id,
+                    onClick = { IosAuth.select(login.id, profile.id) },
+                )
+            }
+        }
+        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+        SettingsRow(icon = Icons.Rounded.Add, title = stringResource(Res.string.add_account), onClick = onAddAccount)
+        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+        DestructiveRow(label = stringResource(Res.string.sign_out), onClick = onRemoveActive)
+    }
+}
+
+@Composable
+private fun IosProfileRow(profile: IosProfile, login: IosAccount, active: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val avatar = Modifier.size(40.dp).clip(CircleShape).thumbnailBorder(CircleShape)
+        if (profile.avatar != null) {
+            AsyncImage(profile.avatar, null, avatar, contentScale = ContentScale.Crop)
+        } else {
+            Box(avatar.background(MaterialTheme.colorScheme.surfaceVariant), Alignment.Center) {
+                Icon(Icons.Rounded.Person, null, Modifier.size(22.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(profile.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                if (profile.brand) stringResource(Res.string.brand_account) else login.email.ifBlank { profile.handle },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (active) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary)
+    }
+}
+
+/**
+ * Android's top-right pill: the account photo (YouTube's, else Spotify's, else a person glyph), with History beside it on Library and
+ * the download indicator left of the photo while a batch is going or unseen.
+ */
+@Composable
+internal fun IosTopPill(
+    account: Account?,
+    spotify: SpotifyProfile?,
+    onHistory: (() -> Unit)?,
+    onAccount: () -> Unit,
+    onOpenDownloads: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier.background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f), CircleShape),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onHistory != null) IconButton(onClick = onHistory) {
+            Icon(Icons.Rounded.History, stringResource(Res.string.listening_history))
+        }
+        IosDownloadsButton(onClick = onOpenDownloads)
+        IconButton(onClick = onAccount) {
+            val avatar = Modifier.size(28.dp).clip(CircleShape).thumbnailBorder(CircleShape)
+            val photo = account?.thumbnailUrl ?: spotify?.imageUrl
+            if (photo != null) {
+                AsyncImage(photo, stringResource(Res.string.settings), avatar, contentScale = ContentScale.Crop)
+            } else {
+                Box(avatar.background(MaterialTheme.colorScheme.surfaceVariant), Alignment.Center) {
+                    Icon(Icons.Rounded.Person, stringResource(Res.string.settings), Modifier.size(18.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
