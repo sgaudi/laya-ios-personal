@@ -16,7 +16,8 @@ permissions:
 jobs:
   ios:
     name: iOS · unsigned IPA
-    runs-on: macos-26
+    # macos-26 jobs were never picked up (hosted macOS arm64 capacity); macos-15 with its newest Xcode instead.
+    runs-on: macos-15
     timeout-minutes: 150
     env:
       # Only the KMP modules are configured when there is no Android SDK.
@@ -53,9 +54,15 @@ jobs:
           go-version-file: WireGuard/go.mod
           cache-dependency-path: WireGuard/go.sum
 
+      - name: Pick the newest Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          X=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$X/Contents/Developer"
+          xcodebuild -version
+
       - name: Generate Xcode project
         run: |
-          xcodebuild -version
           brew install xcodegen
           cd iosApp && xcodegen generate
 
