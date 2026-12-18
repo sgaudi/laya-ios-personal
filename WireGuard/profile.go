@@ -36,14 +36,14 @@ type Profile struct {
 var (
 	errFormat        = errors.New("invalid configuration format")
 	errSection       = errors.New("unsupported section (only [Interface] and one [Peer])")
-	errScript        = errors.New("script fields (PreUp/PostUp/PreDown/PostDown) are not allowed")
+	_                = errors.New("script fields (PreUp/PostUp/PreDown/PostDown) are not allowed")
 	errField         = errors.New("unsupported configuration field")
 	errDuplicate     = errors.New("duplicate configuration field")
 	errPeerCount     = errors.New("exactly one [Peer] is required")
 	errKey           = errors.New("invalid WireGuard key")
 	errAddress       = errors.New("invalid Interface Address")
 	errNoAddress     = errors.New("Interface Address is required")
-	errDNSMissing    = errors.New("DNS with at least one numeric IP is required (DNS is resolved inside the tunnel)")
+	_                = errors.New("DNS with at least one numeric IP is required (DNS is resolved inside the tunnel)")
 	errMTU           = errors.New("MTU must be between 1280 and 1500")
 	errEndpoint      = errors.New("invalid Peer Endpoint")
 	errEndpointPort  = errors.New("invalid Peer Endpoint port")
@@ -121,10 +121,15 @@ func ParseProfile(text string) (*Profile, error) {
 		}
 		key = strings.ToLower(strings.TrimSpace(key))
 		value = strings.TrimSpace(value)
+		// Exported VPN configs (NordLynx exports, wg-quick files) may carry Linux-only
+		// fields. They do nothing in an app-local tunnel, so they are skipped, never run.
 		if scriptFields[key] {
-			return nil, errScript
+			continue
 		}
 		full := section + key
+		if section == "[interface]" && (key == "table" || key == "saveconfig" || key == "fwmark" || key == "listenport") {
+			continue
+		}
 		if !allowedFields[full] {
 			return nil, errField
 		}
@@ -181,7 +186,8 @@ func ParseProfile(text string) (*Profile, error) {
 		}
 	}
 	if len(p.DNS) == 0 {
-		return nil, errDNSMissing
+		// No usable DNS in the file: resolve through the tunnel with public resolvers.
+		p.DNS = []netip.Addr{netip.MustParseAddr("1.1.1.1"), netip.MustParseAddr("1.0.0.1")}
 	}
 
 	if v := fields["[interface]mtu"]; v != "" {

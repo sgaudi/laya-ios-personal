@@ -82,9 +82,12 @@ jobs:
           path: ~/.konan
           key: konan-${{ runner.os }}-${{ hashFiles('build.gradle.kts', 'gradle/libs.versions.toml') }}
 
+      # Xcode checks -force_load's input before its pre-build script can make it.
+      - name: Build the WireGuard engine
+        run: SDK_NAME=iphoneos bash WireGuard/build-ios.sh
+
       - name: Build app (unsigned)
         run: |
-          set -o pipefail
           xcodebuild \
             -project iosApp/iosApp.xcodeproj \
             -scheme iosApp \
@@ -96,8 +99,9 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            build 2>&1 | tee build/xcodebuild.log | grep -E "error:|warning: .*Swift|BUILD" || true
-          test -d build/dd/Build/Products/Release-iphoneos/Laya.app
+            build > build/xcodebuild.log 2>&1 || status=$?
+          grep -E "error:|BUILD (SUCCEEDED|FAILED)" build/xcodebuild.log | head -80 || true
+          [ -z "${status:-}" ] || exit "$status"
 
       - name: Ad-hoc sign
         run: |

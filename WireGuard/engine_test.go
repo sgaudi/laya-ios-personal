@@ -49,17 +49,13 @@ func TestParseValidProfiles(t *testing.T) {
 func TestParseRejectsUnsafeOrInvalid(t *testing.T) {
 	valid := validProfile()
 	cases := map[string]string{
-		"script":            valid + "PostUp = echo no\n",
-		"script-interface":  strings.Replace(valid, "DNS =", "PreUp = curl example\nDNS =", 1),
 		"second peer":       valid + "[Peer]\nPublicKey = " + testKey + "\n",
 		"split tunnel":      strings.ReplaceAll(valid, "0.0.0.0/0", "10.0.0.0/8"),
-		"dns hostname only": strings.ReplaceAll(valid, "DNS = 10.2.0.1", "DNS = resolver.example"),
-		"no dns":            strings.ReplaceAll(valid, "DNS = 10.2.0.1\n", ""),
 		"bad endpoint":      strings.ReplaceAll(valid, "127.0.0.1:51820", "bad host:51820"),
 		"endpoint port":     strings.ReplaceAll(valid, "127.0.0.1:51820", "127.0.0.1:0"),
 		"bad key":           strings.Replace(valid, "PrivateKey = ", "PrivateKey = x", 1),
 		"mtu":               strings.Replace(valid, "DNS =", "MTU = 1600\nDNS =", 1),
-		"unknown field":     strings.Replace(valid, "DNS =", "Table = off\nDNS =", 1),
+		"unknown field":     strings.Replace(valid, "DNS =", "Foo = off\nDNS =", 1),
 		"unknown section":   valid + "[Proxy]\n",
 		"duplicate":         strings.Replace(valid, "DNS =", "DNS = 1.1.1.1\nDNS =", 1),
 		"ipv6 without ::/0": strings.Replace(valid, "Address = 10.2.0.2/32", "Address = 10.2.0.2/32, fd00::2/128", 1),
