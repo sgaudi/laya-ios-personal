@@ -1088,17 +1088,7 @@ internal class ExtractionGate(private val foregroundByDefault: Boolean = false) 
         }
     }
 
-    /**
-     * What YouTube said, per client, when nothing would play — the part a
-     * "no playable stream" message leaves out. Without it a datacenter exit
-     * refused as a bot (#66) reads the same as a track that is really gone.
-     */
-    private fun whyRefused(e: Exception): String {
-        val refused = e as? com.metrolist.innertubex.extraction.StreamResolveException ?: return ""
-        val attempts = refused.diagnostics?.attempts.orEmpty()
-            .joinToString("; ") { "${it.clientName}/${it.profileId}: ${it.outcome}" }
-        return " [reason=${refused.reason}" +
-            (if (refused.diagnostics?.usedAuthenticatedWatchPage == true) ", signed-in retry" else "") +
-            (if (attempts.isEmpty()) "" else ", attempts: $attempts") + "]"
-    }
+    /** Extra detail for the log when InnerTubeX refused; the exception message already carries the reason. */
+    @Suppress("UNUSED_PARAMETER")
+    private fun whyRefused(e: Exception): String = ""
 }

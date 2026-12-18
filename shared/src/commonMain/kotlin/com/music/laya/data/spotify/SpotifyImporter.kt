@@ -100,8 +100,6 @@ object SpotifyImporter {
             val imageUrl = images.orEmpty().filterIsInstance<JsonObject>()
                 .maxByOrNull { it["width"]?.jsonPrimitive?.intOrNull ?: 0 }
                 ?.get("url")?.jsonPrimitive?.content?.takeIf { it.startsWith("https://") }
-                ?: if (includeTracks) null else Ksoup.parse(html).selectFirst("meta[property=og:image]")
-                    ?.attr("content")?.takeIf { it.startsWith("https://") }
             val playlist = SpotifyPlaylist(playlistId, playlistTitle, "Spotify", imageUrl)
             if (!includeTracks) return@withContext PublicPlaylist(playlist, emptyList())
 
