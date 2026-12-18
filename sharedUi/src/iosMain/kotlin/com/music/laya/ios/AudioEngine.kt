@@ -91,6 +91,10 @@ interface AudioEngine {
     fun playbackDiagnostics(streamUrl: String?): List<String>
     /** The Song cache limit (AppSettings.audioCacheLimitBytes); the folder is trimmed to it at once. */
     fun setCacheLimit(bytes: Long)
+    /** Continuous playback first: build the next track's item as soon as the current one is ready. */
+    fun setPrefetchAhead(ahead: Boolean)
+    /** Fetch the first [bytes] of [url] into the song cache (non-googlevideo hosts only). */
+    fun prefetchHead(url: String, headers: Map<String, String>, bytes: Long)
     /** Every cached stream and assembled track nothing is playing. */
     fun clearCache()
 }

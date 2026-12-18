@@ -1295,4 +1295,11 @@
     <string name="lossless_reason_lookup_failed">Lookup failed</string>
     <string name="lossless_reason_disabled">Turned off in Settings</string>
     <string name="copy_track_log">Copy track log</string>
+    <string name="playback_strategy">Playback strategy</string>
+    <string name="playback_strategy_fast">Fast start</string>
+    <string name="playback_strategy_fast_subtitle">Prepares the next song shortly before it plays. Uses the least data.</string>
+    <string name="playback_strategy_continuous">Continuous first</string>
+    <string name="playback_strategy_continuous_subtitle">Prepares up to the next 4 songs. On Wi-Fi the next song is fetched in full and the others only their first 2 MiB, so playback keeps going on a weak connection.</string>
+    <string name="prefetch_mobile_full_next">Prepare the whole next song on mobile data</string>
+    <string name="prefetch_mobile_full_next_subtitle">When off, only the first 2 MiB of each upcoming song is fetched on mobile data.</string>
 </resources>

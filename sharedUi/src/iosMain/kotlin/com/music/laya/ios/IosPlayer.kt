@@ -157,6 +157,11 @@ private const val UPGRADE_MIN_REMAINING_MS = 20_000L
  * is fetched earlier because of this: the engine still builds the item only when it is near.
  */
 private const val DIRECT_WINDOW_MS = 75_000L
+/** Playback strategy "continuous first": how many upcoming songs are made ready, and how much of each is fetched. */
+private const val PREFETCH_SONGS = 4
+private const val PREFETCH_HEAD_BYTES = 2L * 1024 * 1024
+private const val PREFETCH_START_DELAY_MS = 8_000L
+private const val PREFETCH_GAP_MS = 3_000L
 /** Android's DirectSourceGate.LOOKUP_TIMEOUT_MS: how long a start waits on the sources before YouTube. */
 private const val DIRECT_LOOKUP_TIMEOUT_MS = 15_000L
 private const val DIRECT_MISS_KEPT_MS = 30 * 60_000L
@@ -341,6 +346,13 @@ class IosPlayer(private val engine: AudioEngine, private val scope: CoroutineSco
     }
 
     init {
+        // Settings > Sources & connection > Playback strategy: the engine builds the next item early only when the
+        // whole next song may be fetched on this connection.
+        scope.launch {
+            combine(AppSettings.prefetchContinuous, AppSettings.prefetchFullNextOnMobile, AppSettings.meteredConnection) { _, _, _ ->
+                prefetchFullNextAllowed()
+            }.distinctUntilChanged().collect { engine.setPrefetchAhead(it) }
+        }
         scope.launch {
             AppSettings.autoplayQueueSize.collect { size ->
                 if (!ListenTogether.state.value.inParty) {
@@ -2552,6 +2564,42 @@ class IosPlayer(private val engine: AudioEngine, private val scope: CoroutineSco
         if (id != null) KaraokeStems.retainRendition(id, renditionKey)
     }
 
+    /** Continuous playback first, and the whole next song is allowed on this connection (Wi-Fi, or the mobile switch). */
+    private fun prefetchFullNextAllowed(): Boolean =
+        AppSettings.prefetchContinuous.value &&
+            (AppSettings.meteredConnection.value != true || AppSettings.prefetchFullNextOnMobile.value)
+
+    private var headPrefetchJob: Job? = null
+
+    /**
+     * BitChord's "continuous playback first": up to 4 upcoming songs are made ready. The next one is fetched whole by
+     * the engine when [prefetchFullNextAllowed]; the others (and the next one, when it is not) get their stream looked
+     * up now and the first [PREFETCH_HEAD_BYTES] put in the song cache, so a weak connection doesn't stop the music.
+     */
+    private fun prefetchUpcomingHeads(nextAt: Int) {
+        headPrefetchJob?.cancel()
+        if (!AppSettings.prefetchContinuous.value || IosCast.active || nextAt !in queue.indices) return
+        val first = if (prefetchFullNextAllowed()) nextAt + 1 else nextAt
+        val songs = (first until nextAt + PREFETCH_SONGS).mapNotNull { queue.getOrNull(it) }
+            .filterNot { IosDeviceAudio.isImported(it.videoId) || IosDownloads.fileUrl(it.videoId) != null }
+        if (songs.isEmpty()) return
+        headPrefetchJob = scope.launch {
+            // After the current and next tracks have had their own requests answered.
+            delay(PREFETCH_START_DELAY_MS)
+            for (song in songs) {
+                if (!AppSettings.prefetchContinuous.value) break
+                val opened = runCatching {
+                    withContext(ioDispatcher) { open(song, patient = true).also { it.pending?.job?.cancel() } }
+                }.getOrNull() ?: continue
+                if (opened.localFile || !opened.url.startsWith("http")) continue
+                TrackLog.d("Laya", "Prefetch: first ${PREFETCH_HEAD_BYTES shr 10} KiB from ${opened.sourceName}", about = song.videoId)
+                engine.prefetchHead(opened.url, opened.headers, PREFETCH_HEAD_BYTES)
+                // One at a time: addon CDNs answer bursts with HTTP 429.
+                delay(PREFETCH_GAP_MS)
+            }
+        }
+    }
+
     /** Resolves the following track now so the engine can start it gaplessly. */
     private fun preResolveNext(retried: Boolean = false) {
         if (IosCast.active) return castReconcile()
@@ -2567,6 +2615,7 @@ class IosPlayer(private val engine: AudioEngine, private val scope: CoroutineSco
             return engine.clearNext()
         }
         val at = preloaded
+        prefetchUpcomingHeads(at)
         inFlightNext = InFlightNextPreparation(generation, at, upcoming, nextPolicy(upcoming), swapAheadWanted(upcoming))
         nextJob = scope.launch {
             try {
@@ -2590,7 +2639,7 @@ class IosPlayer(private val engine: AudioEngine, private val scope: CoroutineSco
                         // lookup alone took most of the window (measured: a seek 14 s ahead of a blend, Tidal queued and
                         // ready 4.5 s after it began, "window missed"). The engine still fetches no audio for the next
                         // track until it is near (materializeNextIfDue), which a seek near the end triggers at once.
-                        while (durationMs <= 0 || (!AppSettings.smartFadeEnabled.value &&
+                        while (durationMs <= 0 || (!AppSettings.smartFadeEnabled.value && !prefetchFullNextAllowed() &&
                                 transitionAtMs.takeIf { it > 0 }.let { it ?: durationMs } - position.positionMs > DIRECT_WINDOW_MS)) delay(1_000)
                     }
                     // "Prefer music-only": the next video becomes its audio release now, before the

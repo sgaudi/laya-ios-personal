@@ -465,7 +465,7 @@ final class AVAudioEngineImpl: NSObject, AudioEngine {
         guard current.status == .readyToPlay, duration.isFinite, duration > 0, position.isFinite else { return }
         // Early enough for the blend's window when one is planned, and for the item to buffer before it is needed.
         let lead = max(45, transition.startMs >= 0 ? duration - Double(transition.startMs) / 1000 + 20 : Double(transition.fadeMs) / 1000 + 25)
-        guard duration - position <= lead else { return }
+        guard Self.prefetchAhead || duration - position <= lead else { return }
         pendingNext = nil
         nextGeneration &+= 1
         let generation = nextGeneration
@@ -1033,6 +1033,38 @@ final class AVAudioEngineImpl: NSObject, AudioEngine {
     }
 
     func setCacheLimit(bytes: Int64) { StreamCache.shared.setCap(bytes) }
+
+    /// "Continuous playback first" (Settings > Sources & connection > Playback strategy): the next track's item is
+    /// built as soon as the current one is ready instead of ~45 s before its end, so AVPlayer can buffer all of it.
+    static var prefetchAhead = false
+    func setPrefetchAhead(ahead: Bool) {
+        DispatchQueue.main.async {
+            Self.prefetchAhead = ahead
+            if ahead { self.materializeNextIfDue() }
+        }
+    }
+
+    /// Fetches the first [bytes] of [url] into StreamCache (the same file a later play reads and resumes), then lets go.
+    /// googlevideo is streamed in chunks and never cached, so nothing is fetched for it here.
+    func prefetchHead(url: String, headers: [String: String], bytes: Int64) {
+        guard let target = URL(string: url), let host = target.host?.lowercased(),
+              target.scheme?.hasPrefix("http") == true, !host.contains("googlevideo") else { return }
+        if StreamCache.shared.hasCompleteStream(target) { return }
+        let entry = StreamCache.shared.acquire(target, headers: headers)
+        let done = DispatchQueue(label: "laya.prefetch-head")
+        var released = false
+        let finish = {
+            done.async {
+                guard !released else { return }
+                released = true
+                entry.release()
+            }
+        }
+        _ = entry.wait(for: max(1, bytes), on: done) { finish() }
+        // Never hold a slow host's connection for long: a track a minute or more away can wait.
+        done.asyncAfter(deadline: .now() + 60) { finish() }
+        nativeLog("Prefetch: first \(bytes >> 10) KiB of \(host)")
+    }
     func clearCache() {
         StreamCache.shared.clear()
         HlsAssembly.clearAll()

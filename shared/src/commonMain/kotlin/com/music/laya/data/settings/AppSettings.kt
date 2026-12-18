@@ -858,6 +858,10 @@ object AppSettings {
     val homeArtistDial = MutableStateFlow(true)
     /** Whether a lossless source a lost session switched off is offered its check again when the app starts (#72). */
     val losslessAutoReverify = MutableStateFlow(true)
+    /** iOS "Playback strategy": true = continuous first (prepare up to 4 upcoming songs), false = fast start. */
+    val prefetchContinuous = MutableStateFlow(false)
+    /** With [prefetchContinuous], whether the whole next song may be fetched on mobile data (else its first 2 MiB). */
+    val prefetchFullNextOnMobile = MutableStateFlow(false)
     /** Whether Home's first feed shelf draws its cards large (the full-bleed hero row) rather than as ordinary cards. */
     val homeLeadHero = MutableStateFlow(true)
     /** Whether the Speed Dial carries the dice tile that plays something at random. */
@@ -1282,6 +1286,8 @@ object AppSettings {
         homeArtistDial.value = prefs.getBoolean(KEY_HOME_ARTIST_DIAL, true)
         homeLeadHero.value = prefs.getBoolean(KEY_HOME_LEAD_HERO, true)
         losslessAutoReverify.value = prefs.getBoolean(KEY_LOSSLESS_AUTO_REVERIFY, true)
+        prefetchContinuous.value = prefs.getBoolean(KEY_PREFETCH_CONTINUOUS, false)
+        prefetchFullNextOnMobile.value = prefs.getBoolean(KEY_PREFETCH_FULL_NEXT_MOBILE, false)
         homeLuckyTile.value = prefs.getBoolean(KEY_HOME_LUCKY_TILE, true)
         homeDialSource.value = HomeDialSource.entries.firstOrNull { it.name == prefs.getString(KEY_HOME_DIAL_SOURCE, null) }
             ?: HomeDialSource.YOUTUBE
@@ -2486,6 +2492,8 @@ object AppSettings {
     fun setDirectSourceStream(value: Boolean) { directSourceStream.value = value; prefs.edit().putBoolean(KEY_DIRECT_SOURCE_STREAM, value).apply() }
     fun setHomeSpeedDial(value: Boolean) { homeSpeedDial.value = value; prefs.edit().putBoolean(KEY_HOME_SPEED_DIAL, value).apply() }
     fun setHomeArtistDial(value: Boolean) { homeArtistDial.value = value; prefs.edit().putBoolean(KEY_HOME_ARTIST_DIAL, value).apply() }
+    fun setPrefetchContinuous(value: Boolean) { prefetchContinuous.value = value; prefs.edit().putBoolean(KEY_PREFETCH_CONTINUOUS, value).apply() }
+    fun setPrefetchFullNextOnMobile(value: Boolean) { prefetchFullNextOnMobile.value = value; prefs.edit().putBoolean(KEY_PREFETCH_FULL_NEXT_MOBILE, value).apply() }
     fun setLosslessAutoReverify(value: Boolean) { losslessAutoReverify.value = value; prefs.edit().putBoolean(KEY_LOSSLESS_AUTO_REVERIFY, value).apply() }
     fun setHomeLeadHero(value: Boolean) { homeLeadHero.value = value; prefs.edit().putBoolean(KEY_HOME_LEAD_HERO, value).apply() }
     fun setHomeLuckyTile(value: Boolean) { homeLuckyTile.value = value; prefs.edit().putBoolean(KEY_HOME_LUCKY_TILE, value).apply() }
@@ -2838,6 +2846,8 @@ object AppSettings {
     private const val KEY_HOME_ARTIST_DIAL = "home_artist_dial"
     private const val KEY_HOME_LEAD_HERO = "home_lead_hero"
     private const val KEY_LOSSLESS_AUTO_REVERIFY = "lossless_auto_reverify"
+    private const val KEY_PREFETCH_CONTINUOUS = "prefetch_continuous"
+    private const val KEY_PREFETCH_FULL_NEXT_MOBILE = "prefetch_full_next_mobile"
     private const val KEY_HOME_LUCKY_TILE = "home_lucky_tile"
     private const val KEY_HOME_DIAL_SOURCE = "home_dial_source"
     private const val KEY_HOME_DIAL_ROWS = "home_dial_rows"

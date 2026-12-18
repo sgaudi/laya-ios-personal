@@ -730,6 +730,43 @@ fun SettingsScreen(
             }
         }
 
+        // BitChord's "음원 재생 방식": how far ahead upcoming songs are made ready (iOS only).
+        if (onIosPlaybackModeChange != null) {
+            SearchableSettingsGroup(search, SettingsCategory.SOURCES, header = stringResource(Res.string.playback_strategy)) {
+                val continuous by AppSettings.prefetchContinuous.collectAsStateWithLifecycle()
+                val fullOnMobile by AppSettings.prefetchFullNextOnMobile.collectAsStateWithLifecycle()
+                val strategyTitle = stringResource(Res.string.playback_strategy)
+                row(strategyTitle, "prefetch", "preload", "next song", "gapless", "미리", "다음 곡", "재생 방식") {
+                    SettingsRow(
+                        icon = Icons.Rounded.Download,
+                        title = strategyTitle,
+                        subtitle = stringResource(
+                            if (continuous) Res.string.playback_strategy_continuous_subtitle else Res.string.playback_strategy_fast_subtitle,
+                        ),
+                    )
+                    SegmentedControl(
+                        options = listOf(
+                            stringResource(Res.string.playback_strategy_fast),
+                            stringResource(Res.string.playback_strategy_continuous),
+                        ),
+                        selectedIndex = if (continuous) 1 else 0,
+                        onSelect = { AppSettings.setPrefetchContinuous(it == 1) },
+                        modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+                    )
+                }
+                val mobileTitle = stringResource(Res.string.prefetch_mobile_full_next)
+                row(mobileTitle, "mobile data", "cellular", "prefetch", "모바일 데이터", divided = false) {
+                    SettingsSubRow(
+                        title = mobileTitle,
+                        checked = fullOnMobile,
+                        onCheckedChange = AppSettings::setPrefetchFullNextOnMobile,
+                        subtitle = stringResource(Res.string.prefetch_mobile_full_next_subtitle),
+                        enabled = continuous,
+                    )
+                }
+            }
+        }
+
         // Its own group rather than rows bolted onto the two above, because a
         // download is not a third kind of connection. The ceilings answer "what
         // does this minute cost"; these answer "what am I keeping, and when may
